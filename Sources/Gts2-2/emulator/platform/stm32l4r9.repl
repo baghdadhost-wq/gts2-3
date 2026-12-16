@@ -1,0 +1,281 @@
+// STM32L4R9 (Cortex-M4F) platform for Renode.
+// Addresses and IRQ numbers follow RM0432 / stm32l4r9xx.h.
+// Peripherals without a usable Renode model are added as Python stubs in
+// emulator/scripts/gts2.resc (RCC, PWR, FLASH, DSI, DMA2D, OCTOSPI, SDMMC...).
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4f"
+    nvic: nvic
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 4000000
+    IRQ -> cpu@0
+
+// ---------------------------------------------------------------- memories
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x200000
+
+// Address 0x0 is an alias selected by SYSCFG_MEMRMP. The stock firmware's
+// bootloader remaps OCTOSPI1 here and runs part of the code from it, so
+// this model gives the window its own backing store. Firmware that boots
+// from internal flash uses VTOR = 0x08000000 and never needs this alias.
+boot_alias: Memory.MappedMemory @ sysbus 0x0
+    size: 0x400000
+
+// SRAM1 (192K) + SRAM2 (64K) + SRAM3 (384K) are contiguous at 0x20000000
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0xA0000
+
+// SRAM2 alias (separate backing store in this model)
+sram2_alias: Memory.MappedMemory @ sysbus 0x10000000
+    size: 0x10000
+
+// System memory / OTP / engineering bytes (read-only on silicon). Filled with
+// plausible factory values in gts2.resc: flash size, unique ID, ADC calibration.
+sysmem: Memory.MappedMemory @ sysbus 0x1FFF0000
+    size: 0x10000
+
+// OCTOSPI1 memory-mapped window (external NOR flash, XIP)
+ospi1_mem: Memory.MappedMemory @ sysbus 0x90000000
+    size: 0x1000000
+
+// OCTOSPI2 memory-mapped window
+ospi2_mem: Memory.MappedMemory @ sysbus 0x70000000
+    size: 0x1000000
+
+// External PSRAM on FMC bank 1 (stock firmware allocates buffers here;
+// accesses reach 0x60980C74, so more than 8 MB: modelled as 16 MB)
+psram: Memory.MappedMemory @ sysbus 0x60000000
+    size: 0x1000000
+
+// GFXMMU virtual frame buffers 0-3 (4 MB each), modelled as plain RAM.
+// The stock firmware renders into buffer 1 (0x30400000, pitch 3072).
+gfxmmu_vbuf: Memory.MappedMemory @ sysbus 0x30000000
+    size: 0x1000000
+
+// ---------------------------------------------------------------- UARTs
+usart1: UART.STM32F7_USART @ sysbus 0x40013800
+    frequency: 4000000
+    IRQ -> nvic@37
+
+usart2: UART.STM32F7_USART @ sysbus 0x40004400
+    frequency: 4000000
+    IRQ -> nvic@38
+
+usart3: UART.STM32F7_USART @ sysbus 0x40004800
+    frequency: 4000000
+    IRQ -> nvic@39
+
+uart4: UART.STM32F7_USART @ sysbus 0x40004C00
+    frequency: 4000000
+    IRQ -> nvic@52
+
+uart5: UART.STM32F7_USART @ sysbus 0x40005000
+    frequency: 4000000
+    IRQ -> nvic@53
+
+lpuart1: UART.STM32F7_USART @ sysbus 0x40008000
+    frequency: 4000000
+    lowPowerMode: true
+    IRQ -> nvic@70
+
+// ---------------------------------------------------------------- I2C (v2 IP, same as F7)
+i2c1: I2C.STM32F7_I2C @ sysbus 0x40005400
+    EventInterrupt -> nvic@31
+    ErrorInterrupt -> nvic@32
+
+i2c2: I2C.STM32F7_I2C @ sysbus 0x40005800
+    EventInterrupt -> nvic@33
+    ErrorInterrupt -> nvic@34
+
+i2c3: I2C.STM32F7_I2C @ sysbus 0x40005C00
+    EventInterrupt -> nvic@72
+    ErrorInterrupt -> nvic@73
+
+i2c4: I2C.STM32F7_I2C @ sysbus 0x40008400
+    EventInterrupt -> nvic@83
+    ErrorInterrupt -> nvic@82
+
+// ---------------------------------------------------------------- SPI
+spi1: SPI.STM32SPI @ sysbus 0x40013000
+    IRQ -> nvic@35
+
+spi2: SPI.STM32SPI @ sysbus 0x40003800
+    IRQ -> nvic@36
+
+spi3: SPI.STM32SPI @ sysbus 0x40003C00
+    IRQ -> nvic@51
+
+// ---------------------------------------------------------------- EXTI
+// Bank 1 of the L4 EXTI has the same layout as the F4 EXTI model.
+// EXTI0-4 -> IRQ 6-10, EXTI9_5 -> IRQ 23, EXTI15_10 -> IRQ 40.
+exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40010400
+    numberOfOutputLines: 24
+    [0-4] -> nvic@[6-10]
+    [5-9] -> nvicInput23@[0-4]
+    [10-15] -> nvicInput40@[0-5]
+
+nvicInput23: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 5
+    -> nvic@23
+
+nvicInput40: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 6
+    -> nvic@40
+
+// ---------------------------------------------------------------- GPIO (reset = analog mode)
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x48000000, +0x400>
+    modeResetValue: 0xABFFFFFF
+    pullUpPullDownResetValue: 0x64000000
+    numberOfAFs: 16
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x48000400, +0x400>
+    modeResetValue: 0xFFFFFEBF
+    pullUpPullDownResetValue: 0x00000100
+    numberOfAFs: 16
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x48000800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x48000C00, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+gpioPortE: GPIOPort.STM32_GPIOPort @ sysbus <0x48001000, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+gpioPortF: GPIOPort.STM32_GPIOPort @ sysbus <0x48001400, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+gpioPortG: GPIOPort.STM32_GPIOPort @ sysbus <0x48001800, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+gpioPortH: GPIOPort.STM32_GPIOPort @ sysbus <0x48001C00, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+gpioPortI: GPIOPort.STM32_GPIOPort @ sysbus <0x48002000, +0x400>
+    modeResetValue: 0xFFFFFFFF
+    pullUpPullDownResetValue: 0x00000000
+    numberOfAFs: 16
+
+// ---------------------------------------------------------------- timers
+tim2: Timers.STM32_Timer @ sysbus <0x40000000, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFFFFFF
+    -> nvic@28
+
+tim3: Timers.STM32_Timer @ sysbus <0x40000400, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@29
+
+tim4: Timers.STM32_Timer @ sysbus <0x40000800, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@30
+
+tim6: Timers.STM32_Timer @ sysbus <0x40001000, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@54
+
+tim7: Timers.STM32_Timer @ sysbus <0x40001400, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@55
+
+tim15: Timers.STM32_Timer @ sysbus <0x40014000, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@24
+
+tim16: Timers.STM32_Timer @ sysbus <0x40014400, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@25
+
+tim17: Timers.STM32_Timer @ sysbus <0x40014800, +0x400>
+    frequency: 4000000
+    initialLimit: 0xFFFF
+    -> nvic@26
+
+// Low-power timers (same IP as STM32L0). The stock firmware uses LPTIM1 as
+// its RTOS tick source, clocked from the 32.768 kHz LSE.
+lptim1: Timers.STM32L0_LpTimer @ sysbus 0x40007C00
+    frequency: 32768
+    -> nvic@65
+
+lptim2: Timers.STM32L0_LpTimer @ sysbus 0x40009400
+    frequency: 32768
+    -> nvic@66
+
+// ---------------------------------------------------------------- DMA
+// C# model (emulator/peripherals/Gts2Dma.cs): requests derived from CPAR.
+// DMA1 ch1-7 -> IRQ 11-17; DMA2 ch1-5 -> IRQ 56-60, ch6-7 -> IRQ 68-69.
+// DMAMUX1 (0x40020800) is a register stub in gts2.resc.
+dma1: DMA.Gts2Dma @ sysbus 0x40020000
+    numberOfChannels: 7
+    [0-6] -> nvic@[11-17]
+
+dma2: DMA.Gts2Dma @ sysbus 0x40020400
+    numberOfChannels: 7
+    [0-6] -> nvic@[56-60, 68-69]
+
+// ---------------------------------------------------------------- display
+// DSI host + panel (C# model): DCS log, ID reads, end-of-refresh / TE IRQ,
+// frame capture from the LTDC layer (see Gts2Dsi.cs). LTDC is a register
+// stub in gts2.resc; the model reads its layer registers on each refresh.
+// LTDC with interrupts (C# model): the stock firmware waits for the LTDC
+// line/reload interrupt (IRQ 91) after each DSI refresh, not for the DSI IRQ.
+ltdc: Video.Gts2Ltdc @ sysbus 0x40016800
+    IRQ -> nvic@91
+    ErrorIRQ -> nvic@92
+
+dsi: Video.Gts2Dsi @ sysbus 0x40016C00
+    IRQ -> nvic@78   // stock vector 78 reads DSI WISR (verified in firmware)
+
+// Chrom-ART accelerator (TouchGFX draws with it)
+dma2d: DMA.Gts2Dma2d @ sysbus 0x4002B000
+    -> nvic@90
+
+// ---------------------------------------------------------------- watchdog
+// Independent watchdog, clocked from LSI (32 kHz on the STM32L4+). Renode's
+// model resets the machine when the counter expires.
+iwdg: Timers.STM32_IndependentWatchdog @ sysbus 0x40003000
+    frequency: 32000
+
+// ---------------------------------------------------------------- storage
+// SDMMC1 + eMMC (C# model, emulator/peripherals/Gts2Sdmmc.cs). Blank by
+// default; load a raw FAT image with "sysbus.sdmmc1 LoadImage @file".
+sdmmc1: SD.Gts2Sdmmc @ sysbus 0x50062400
+    capacityMegabytes: 3728
+    IRQ -> nvic@49
+
+// Cortex-M4 bit-band regions (the stock firmware sets UART bits this way)
+bitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>
+    peripheralBase: 0x40000000
+
+bitbandSram: Miscellaneous.BitBanding @ sysbus <0x22000000, +0x2000000>
+    peripheralBase: 0x20000000
+
+// ---------------------------------------------------------------- misc
+// CRC unit. Needed by TouchGFX, which checks that it runs on an ST MCU by
+// resetting the CRC (CR.RESET must self-clear) and checking a known CRC.
+crc: CRC.STM32_CRC @ sysbus 0x40023000
+    series: STM32Series.F0
+    configurablePoly: true
+
+rng: Miscellaneous.STM32F4_RNG @ sysbus 0x50060800
+    -> nvic@80

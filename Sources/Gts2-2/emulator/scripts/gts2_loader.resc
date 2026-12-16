@@ -1,0 +1,20 @@
+:name: GTS 2 - GTS2-OS with its loader (gts2-boot)
+:description: gts2-boot at 0x08011000 and a signed OS image at 0x08021000. Set $boot, $os (a .gimg) and optionally $emmc (raw image) before including.
+
+$boot?=@firmware/boot/build/gts2_boot.elf
+$os?=@firmware/os/build/gts2_os.gimg
+
+include $ORIGIN/gts2.resc
+
+sysbus LoadELF $boot
+sysbus LoadBinary $os 0x08021000
+
+# The stock bootloader (not in this model) starts the application at
+# 0x08011000 after every reset: that is gts2-boot here. Renode runs this
+# macro after a software (SYSRESETREQ) or watchdog reset; flash, eMMC and
+# RAM keep their contents (RAM would not survive a real power cut).
+macro reset
+"""
+    sysbus.cpu VectorTableOffset 0x08011000
+"""
+runMacro $reset

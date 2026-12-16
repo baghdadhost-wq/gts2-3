@@ -1,0 +1,126 @@
+// Amazfit GTS 2 (NEWTON) board for Renode.
+//
+// !!! ASSUMPTIONS !!!
+// The real bus/address assignment of each chip is NOT yet known (see
+// docs/HARDWARE.md, section 9). The placement below is a working hypothesis.
+// When you recover the real pinout from your watch, edit ONLY this file and
+// firmware/example/board.h so both sides agree.
+//
+// Chip IDs come from each vendor's datasheet.
+
+using "./stm32l4r9.repl"
+
+// EXTI routing, CONFIRMED from the stock firmware's SYSCFG_EXTICR/EXTI_IMR
+// setup: PA0->0, PG1->1, PC2->2, PF4->4, PF5->5, PA7->7, PF10->10 (key 0,
+// falling edge), PF11->11. PG1 is the touch INT. (Renode has no SYSCFG mux, so the routing
+// is fixed here instead of following EXTICR writes.)
+gpioPortA:
+    [0, 7] -> exti@[0, 7]
+
+gpioPortC:
+    2 -> exti@2
+
+gpioPortF:
+    [4, 5, 10, 11] -> exti@[4, 5, 10, 11]
+    13 -> cyttsp5@0
+
+gpioPortG:
+    1 -> exti@1
+
+// Panel TE (tearing effect) -> PF11, rising edge (CONFIRMED: the display
+// task configures PF11 as GPIO_MODE_IT_RISING)
+dsi:
+    TE -> gpioPortF@11
+
+// ---------------------------------------------------------------- I2C1: motion/environment
+lsm6dso: Sensors.Gts2I2CDevice @ i2c1 0x6A
+    chipName: "LSM6DSO"
+    idRegister: 0x0F
+    idValue: 0x6C
+
+
+
+// ---------------------------------------------------------------- I2C2: power
+tsl2584: Sensors.Gts2I2CDevice @ i2c2 0x39
+    chipName: "TSL2584TSV"
+
+// ---------------------------------------------------------------- I2C2: touch
+// CONFIRMED by the stock firmware: CYTTSP5 touch controller at 0x24 on I2C2,
+// plus an unidentified device at 0x45 on the same bus.
+// HID-over-I2C + PIP model. INT = PG1 (active low, EXTI1), XRES = PF13
+// (both CONFIRMED from the stock firmware's cyttsp5_init()).
+cyttsp5: Sensors.Gts2Cyttsp5 @ i2c2 0x24
+    IRQ -> gpioPortG@1
+
+i2c2_dev45: Sensors.Gts2I2CDevice @ i2c2 0x45
+    chipName: "I2C2@0x45"
+
+// CONFIRMED: the stock firmware probes the magnetometer on I2C2 at 0x0C
+// (and 0x0E).
+ak09918: Sensors.Gts2I2CDevice @ i2c2 0x0C
+    chipName: "AK09918"
+    idRegister: 0x00
+    idValue: 0x0C48
+    idBytes: 2
+
+// CONFIRMED: the stock firmware probes the barometer on I2C2 at 0x5C
+// (LPS27HHW) and then 0x77 (SPL1601 second source).
+lps27hhw: Sensors.Gts2I2CDevice @ i2c2 0x5C
+    chipName: "LPS27HHW"
+    idRegister: 0x0F
+    idValue: 0xB3
+
+// Second-source barometer address probed by the stock firmware (SPL1601).
+// Modelled without an ID, so the firmware keeps using the LPS27HHW.
+spl1601: Sensors.Gts2I2CDevice @ i2c2 0x77
+    chipName: "SPL1601"
+
+// ---------------------------------------------------------------- SPI
+// Traffic loggers: which chips sit on SPI1/SPI3 is still being identified.
+spi1_dev: Sensors.Gts2SpiDevice @ spi1
+    chipName: "SPI1"
+
+spi3_dev: Sensors.Gts2SpiDevice @ spi3
+    chipName: "SPI3"
+
+// ---------------------------------------------------------------- I2C4
+// CONFIRMED by running the stock firmware: it addresses 7-bit 0x20 on I2C4
+// during early init (TIMINGR 0x00B03FDB). Part number still unknown.
+i2c4_dev20: Sensors.Gts2I2CDevice @ i2c4 0x20
+    chipName: "I2C4@0x20"
+
+// CONFIRMED: 7-bit 0x28 on I2C4 = Maxim MAX14745 PMIC (string
+// "MAX14745 CHG FAILED"; register access pattern matches its map).
+// The stock driver (external code ~0xBF590) accepts the chip only when
+// ChipId (0x00) = 0x04 and ChipRev (0x01) = 0x00.
+i2c4_dev28: Sensors.Gts2I2CDevice @ i2c4 0x28
+    chipName: "MAX14745"
+    idRegister: 0x00
+    idValue: 0x04
+
+// CONFIRMED by the stock firmware: device at 7-bit 0x21 on I2C4.
+i2c4_dev21: Sensors.Gts2I2CDevice @ i2c4 0x21
+    chipName: "I2C4@0x21"
+
+// CONFIRMED address on I2C4: 0x58 = Awinic AW86225 haptic driver
+// (aw86225_* driver strings in the stock firmware). aw86225_read_chipID
+// (0x080D0BC8) reads register 0x00 and expects 0x00 (the reset value here).
+aw86225: Sensors.Gts2I2CDevice @ i2c4 0x58
+    chipName: "AW86225"
+
+// CONFIRMED by the stock firmware: MAX1726x fuel gauge at 7-bit 0x36 on I2C4.
+// 8-bit register address, 16-bit little-endian data. The stock driver
+// (external code ~0xBEB98) requires DevName (0x21) = 0x4031. Battery values
+// are not preset: tests set them ("sysbus.i2c4.max1726x SetRegister16 ...").
+max1726x: Sensors.Gts2I2CDevice @ i2c4 0x36
+    chipName: "MAX1726x"
+    dataBytes: 2
+    idRegister: 0x21
+    idValue: 0x4031
+    idBytes: 2
+
+// ---------------------------------------------------------------- Bluetooth
+// CYW43012 HCI side (H4 over USART2, 115200, RTS/CTS). Connected through a
+// UART hub in gts2.resc. Answers every HCI command with Command Complete.
+// The 16-byte window at 0x5FFF0000 is an emulator-only debug register.
+cyw43012_bt: UART.Gts2HciController @ sysbus 0x5FFF0000

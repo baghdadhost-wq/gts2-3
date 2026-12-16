@@ -1,0 +1,32 @@
+# Versions used to build and test this repository.
+# Recreate with: sudo sh tools/setup_env.sh ; git submodule update --init --depth 1
+# Verified on 2026-12-16 (Ubuntu 24.04 cloud container).
+
+os                      Ubuntu 24.04 (x86_64)
+renode                  1.16.1 (build d66b0c2a-202602160923)
+renode-archive          renode-1.16.1.linux-portable-dotnet.tar.gz
+renode-archive-sha256   00e113cdbd0f5354cf2f64bbe3f5a070d8958409542fca66e45ac97d982938c0
+gcc-arm-none-eabi       13.2.1 20231009 (Ubuntu package 15:13.2.rel1-2)
+clang / wasm-ld         18.1.3 (apps for the SDK: wasm32; host tests use gcc)
+python                  3.13 (3.12 on Ubuntu 24.04 also works)
+robotframework          6.1
+robotframework-retryfailed 0.2.0
+psutil                  5.9.3
+pyyaml                  6.0.3
+telnetlib3              2.0.8
+cryptography            50.0.1 (Ed25519 signing: tools/gts2_image.py)
+fonttools               4.67.0 (font preparation only)
+lv_font_conv            1.5.3 (npm; font regeneration only: firmware/os/tools/gen_fonts.sh)
+node                    22 (for lv_font_conv only)
+
+# Git submodules (pinned commits; .gitmodules)
+lvgl                    v9.6.1        firmware/os/third_party/lvgl           MIT
+FreeRTOS-Kernel         V11.3.3       firmware/os/third_party/FreeRTOS-Kernel MIT
+wasm3                   v0.5.0        firmware/os/third_party/wasm3          MIT
+Monocypher              4.0.3         firmware/third_party/monocypher        BSD-2-Clause or CC0-1.0
+
+# Fonts (firmware/os/fonts/src, converted from @fontsource 5.3.1 WOFF)
+Noto Sans (latin), Noto Sans Arabic   OFL-1.1
+
+# CI (GitHub Actions) uses antmicro/renode-test-action@v5 with
+# renode-revision v1.16.1 on ubuntu-24.04.

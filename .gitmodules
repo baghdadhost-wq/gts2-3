@@ -1,0 +1,16 @@
+[submodule "Sources/Gts2-2/firmware/os/third_party/lvgl"]
+	path = Sources/Gts2-2/firmware/os/third_party/lvgl
+	url = https://github.com/lvgl/lvgl.git
+	shallow = true
+[submodule "Sources/Gts2-2/firmware/os/third_party/FreeRTOS-Kernel"]
+	path = Sources/Gts2-2/firmware/os/third_party/FreeRTOS-Kernel
+	url = https://github.com/FreeRTOS/FreeRTOS-Kernel.git
+	shallow = true
+[submodule "Sources/Gts2-2/firmware/os/third_party/wasm3"]
+	path = Sources/Gts2-2/firmware/os/third_party/wasm3
+	url = https://github.com/wasm3/wasm3.git
+	shallow = true
+[submodule "Sources/Gts2-2/firmware/third_party/monocypher"]
+	path = Sources/Gts2-2/firmware/third_party/monocypher
+	url = https://github.com/LoupVaillant/Monocypher.git
+	shallow = true

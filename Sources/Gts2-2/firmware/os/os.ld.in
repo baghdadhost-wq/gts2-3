@@ -1,0 +1,83 @@
+/*
+ * GTS2-OS linker script (run through the C preprocessor by the Makefile).
+ *   FLASH_BASE / FLASH_SIZE  where this image lives in internal flash
+ *   BOOT_HEADER              1: the stock bootloader's header at vector table + 0x200
+ *   IMAGE_HEADER             1: the GTS2 image header there instead (update_format.h)
+ * SRAM: 640 KB contiguous (SRAM1 + SRAM2 alias + SRAM3). PSRAM (FMC,
+ * 0x60000000) is not managed by the linker: the framebuffer and the LVGL
+ * heap use fixed addresses (docs/OS.md, "Memory map").
+ */
+ENTRY(Reset_Handler)
+
+MEMORY
+{
+    FLASH (rx)  : ORIGIN = FLASH_BASE, LENGTH = FLASH_SIZE
+    RAM   (rwx) : ORIGIN = 0x20000000, LENGTH = 640K
+}
+
+_estack = ORIGIN(RAM) + LENGTH(RAM);
+
+SECTIONS
+{
+    .isr_vector :
+    {
+        _image_start = .;
+        KEEP(*(.isr_vector))
+#if BOOT_HEADER
+        . = ALIGN(0x200);
+        KEEP(*(.boot_header))
+#elif IMAGE_HEADER
+        . = ALIGN(0x200);
+        KEEP(*(.image_header))
+#endif
+    } > FLASH
+
+    .text :
+    {
+#if !IMAGE_HEADER
+        KEEP(*(.image_header))
+#endif
+        *(.text*)
+        *(.rodata*)
+        . = ALIGN(4);
+    } > FLASH
+
+    .ARM.exidx :
+    {
+        *(.ARM.exidx*)
+    } > FLASH
+
+    _sidata = LOADADDR(.data);
+
+    .data :
+    {
+        . = ALIGN(4);
+        _sdata = .;
+        *(.data*)
+        . = ALIGN(4);
+        _edata = .;
+    } > RAM AT > FLASH
+
+    _image_end = LOADADDR(.data) + SIZEOF(.data);
+
+    .bss (NOLOAD) :
+    {
+        . = ALIGN(4);
+        _sbss = .;
+        *(.bss*)
+        *(COMMON)
+        . = ALIGN(4);
+        _ebss = .;
+    } > RAM
+
+    /* Not cleared at reset: crash record, boot counters. */
+    .noinit (NOLOAD) :
+    {
+        . = ALIGN(4);
+        *(.noinit*)
+        . = ALIGN(4);
+    } > RAM
+
+    end = .;
+    _end = .;
+}

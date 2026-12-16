@@ -1,0 +1,157 @@
+name: GTS2 hardware tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  RENODE_REVISION: v1.16.1
+
+jobs:
+  firmware:
+    name: Firmware hardware tests (Renode)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ARM GCC
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi
+
+      - name: Build example firmware
+        run: make -C firmware/example
+
+      - name: Static image check (example)
+        run: python3 tools/check_image.py firmware/example/build/gts2_example.bin
+
+      - name: Build and check image for the stock bootloader (0x08011000)
+        run: |
+          make -C firmware/example app
+          python3 tools/check_image.py --base 0x08011000 firmware/example/build/gts2_app.bin
+          python3 -c "import struct,sys; d=open('firmware/example/build/gts2_app.bin','rb').read(); m=struct.unpack_from('<I',d,0x200)[0]; print('magic@0x200 = 0x%08X' % m); sys.exit(m != 0x87654321)"
+
+      - name: Hardware tests (example firmware)
+        uses: antmicro/renode-test-action@v5
+        with:
+          renode-revision: ${{ env.RENODE_REVISION }}
+          tests-to-run: tests/gts2_hardware.robot
+          artifacts-path: artifacts/example
+
+      # Your own firmware: commit it as firmware/custom/gts2.elf (or gts2.bin)
+      - name: Detect custom firmware
+        id: custom
+        run: |
+          for f in firmware/custom/gts2.elf firmware/custom/gts2.bin; do
+            if [ -f "$f" ]; then
+              echo "path=$GITHUB_WORKSPACE/$f" >> "$GITHUB_OUTPUT"
+              case "$f" in *.bin) python3 tools/check_image.py "$f" ;; esac
+              exit 0
+            fi
+          done
+          echo "No custom firmware found in firmware/custom/"
+
+      - name: Hardware tests (custom firmware)
+        if: steps.custom.outputs.path != ''
+        uses: antmicro/renode-test-action@v5
+        env:
+          GTS2_FIRMWARE: ${{ steps.custom.outputs.path }}
+        with:
+          renode-revision: ${{ env.RENODE_REVISION }}
+          tests-to-run: tests/gts2_hardware.robot
+          artifacts-path: artifacts/custom
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-test-reports
+          path: artifacts/
+
+  os:
+    name: GTS2-OS (build, host tests, Renode)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Install toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi clang lld
+          pip install cryptography
+
+      - name: Host unit tests (Arabic shaping, bidi, glyphs)
+        run: make -C firmware/os/tests/host -j2 all test
+
+      - name: Build GTS2-OS, loader, test images, SDK examples
+        run: |
+          make -C firmware/os -j2
+          make -C firmware/boot
+          make -C firmware/os -j2 test-images
+          make -C firmware/os/sdk
+
+      - name: OS tests
+        uses: antmicro/renode-test-action@v5
+        with:
+          renode-revision: ${{ env.RENODE_REVISION }}
+          tests-to-run: tests/gts2_os.robot
+          artifacts-path: artifacts/os
+
+      - name: Update and recovery tests
+        uses: antmicro/renode-test-action@v5
+        with:
+          renode-revision: ${{ env.RENODE_REVISION }}
+          tests-to-run: tests/gts2_update.robot
+          artifacts-path: artifacts/update
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: os-test-reports
+          path: artifacts/
+
+  stock:
+    name: Stock firmware analysis (informational)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare stock image (code split + eMMC with resources)
+        run: |
+          if [ -f firmware/stock/NEWTON_W_4.4.1.1.fw ] && [ -f firmware/stock/NEWTON_W_22.ft ]; then
+            python3 tools/check_image.py firmware/stock/NEWTON_W_4.4.1.1.fw --base 0x08011000
+            python3 tools/prepare_stock.py
+          else
+            echo "Stock firmware/resources not in repository; suite will be skipped."
+          fi
+
+      - name: Run stock firmware on the model
+        uses: antmicro/renode-test-action@v5
+        with:
+          renode-revision: ${{ env.RENODE_REVISION }}
+          tests-to-run: tests/stock_firmware.robot
+          artifacts-path: artifacts/stock
+
+      - name: Collect peripheral logs
+        if: always()
+        run: |
+          mkdir -p artifacts/stock/peripheral-logs
+          find . "$HOME" /tmp -name 'gts2_*.log' -not -path '*/artifacts/*' -exec cp {} artifacts/stock/peripheral-logs/ \; 2>/dev/null || true
+          if ls build/stock/frames/*.raw >/dev/null 2>&1; then
+            python3 tools/frame_to_png.py build/stock/frames
+            mkdir -p artifacts/stock/frames
+            cp build/stock/frames/*.png artifacts/stock/frames/ || true
+          fi
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stock-firmware-report
+          path: artifacts/stock/

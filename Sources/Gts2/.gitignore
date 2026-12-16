@@ -1,0 +1,6 @@
+build/
+artifacts/
+firmware/example/build/
+*.log
+__pycache__/
+gts2_*.log

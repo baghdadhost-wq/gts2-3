@@ -1,0 +1,24 @@
+:name: GTS 2 - stock firmware 4.4.1.1
+:description: Boots the unmodified stock image. Run tools/prepare_stock.py first.
+
+include $ORIGIN/gts2.resc
+
+# eMMC: firmware-formatted partitions + SYSTEM:/res resources
+sysbus.sdmmc1 LoadImage $ORIGIN/../../build/stock/emmc.img
+
+# Application at 0x08011000 (bootloader below it is not in the .fw);
+# remapped OCTOSPI code at 0x0 (docs/HARDWARE.md section 3)
+sysbus LoadBinary $ORIGIN/../../build/stock/internal.bin 0x08011000
+sysbus LoadBinary $ORIGIN/../../build/stock/external.bin 0x0
+sysbus LoadBinary $ORIGIN/../../build/stock/external.bin 0x90000000
+sysbus.cpu VectorTableOffset 0x08011000
+
+# Filesystem-version page (last page of internal flash). The real watch has
+# it from the factory; without it the firmware repartitions and formats the
+# eMMC on every boot. get_fs_version() checks magic and fs_ver == 2.
+sysbus WriteDoubleWord 0x081FF000 0x0DBDFEEB
+sysbus WriteDoubleWord 0x081FF004 0x00000018
+sysbus WriteDoubleWord 0x081FF008 0x00000002
+
+# Save every refreshed frame (convert with tools/frame_to_png.py)
+sysbus.dsi FrameDirectory $ORIGIN/../../build/stock/frames

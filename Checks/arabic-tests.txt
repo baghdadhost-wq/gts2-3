@@ -1,0 +1,14 @@
+build/test_arabic
+ok   shaping: marhaba
+ok   shaping: isolated beh
+ok   shaping: salam (lam-alef ligature)
+ok   shaping: isolated lam-alef
+ok   shaping: saa (teh marbuta)
+ok   shaping: latin unchanged
+ok   bidi: arabic run reversed
+ok   bidi: digits stay LTR inside RTL
+ok   bidi: base direction detection (LVGL rule: any Arabic letter -> RTL)
+ok   glyphs: gts2_font_20 has all forms used
+ok   glyphs: gts2_font_26 has all forms used
+ok   glyphs: gts2_font_34_bold has all forms used
+12 checks, 0 failures
