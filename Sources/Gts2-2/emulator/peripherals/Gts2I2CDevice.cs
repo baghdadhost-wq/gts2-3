@@ -41,7 +41,7 @@ namespace Antmicro.Renode.Peripherals.Sensors
             Reset();
         }
 
-        public void Reset()
+        public virtual void Reset()
         {
             Array.Clear(memory, 0, memory.Length);
             pointer = 0;
@@ -86,6 +86,10 @@ namespace Antmicro.Renode.Peripherals.Sensors
                 Poke(pointer, data[i]);
                 pointer++;
                 BytesWritten++;
+                if(pointer % dataBytes == 0)
+                {
+                    OnRegisterWritten((pointer / dataBytes - 1) & RegisterMask);
+                }
             }
             var payload = data.Length > addressBytes ? BitConverter.ToString(data, addressBytes) : "";
             this.Log(LogLevel.Debug, "{0}: W reg=0x{1:X} data=[{2}]", ChipName, register, payload);
@@ -99,6 +103,10 @@ namespace Antmicro.Renode.Peripherals.Sensors
             var result = new byte[count];
             for(var i = 0; i < count; i++)
             {
+                if(pointer % dataBytes == 0)
+                {
+                    OnRegisterRead((pointer / dataBytes) & RegisterMask);
+                }
                 result[i] = Peek(pointer);
                 pointer++;
             }
@@ -148,12 +156,43 @@ namespace Antmicro.Renode.Peripherals.Sensors
         public int BytesWritten { get; private set; }
         public int BytesRead { get; private set; }
 
-        private void Poke(int offset, byte value)
+        // ---- hooks for chip models with behaviour --------------------------
+        // Called after the firmware has written the last byte of a register.
+        protected virtual void OnRegisterWritten(int register)
+        {
+        }
+
+        // Called before the first byte of a register is returned to the firmware.
+        protected virtual void OnRegisterRead(int register)
+        {
+        }
+
+        protected int RegisterMask => (1 << (8 * addressBytes)) - 1;
+
+        protected int Reg(int register)
+        {
+            return GetRegister(register);
+        }
+
+        protected void SetReg(int register, int value)
+        {
+            SetRegister(register, value);
+        }
+
+        // Signed 16-bit little-endian value into two consecutive 8-bit registers.
+        protected void SetLe16(int register, int value)
+        {
+            value = Math.Max(-32768, Math.Min(32767, value));
+            SetRegister(register, value & 0xFF);
+            SetRegister(register + 1, (value >> 8) & 0xFF);
+        }
+
+        protected void Poke(int offset, byte value)
         {
             memory[offset & (memory.Length - 1)] = value;
         }
 
-        private byte Peek(int offset)
+        protected byte Peek(int offset)
         {
             return memory[offset & (memory.Length - 1)];
         }

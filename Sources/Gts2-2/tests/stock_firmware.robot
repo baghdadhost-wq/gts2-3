@@ -112,3 +112,45 @@ Stock Firmware Boot Milestones
         Run Keyword And Continue On Failure    Log Should Contain    ${log}    ${needle}
     END
     Run Keyword And Continue On Failure    Log Should Not Contain    ${log}    f_mkfs[
+
+Stock Firmware Peripheral Survey
+    [Documentation]    Informational (never fails). Logs every I2C/SPI transaction
+    ...                of the sensor, power and haptic chips while the stock
+    ...                firmware boots, plus extra listeners where the IMU might
+    ...                sit (I2C1/I2C2/I2C3 0x6A/0x6B, SPI1/SPI2/SPI3 answering
+    ...                LSM6DSO WHO_AM_I). tools/survey_report.py summarises the
+    ...                result in the CI log.
+    Boot Stock Firmware
+    ${survey_log}=    Set Variable    ${STOCK_DIR}/gts2_survey.log
+    Remove File    ${survey_log}
+    Execute Command    machine LoadPlatformDescription @${CURDIR}/../emulator/platform/survey.repl
+    Execute Command    sysbus.spi1.spi1_dev SetRegister 0x0F 0x6C
+    Execute Command    sysbus.spi3.spi3_dev SetRegister 0x0F 0x6C
+    Execute Command    logFile @${survey_log}
+    Remove File    ${STOCK_DIR}/gts2_loghook.txt
+    Execute Command    sysbus.cpu AddHook 0x0801121C "LOGHOOK_OUT = r'${STOCK_DIR}/gts2_loghook.txt'; execfile(r'${CURDIR}/../emulator/scripts/loghook.py')"
+    FOR    ${bus}    IN    i2c1    i2c2    i2c3    i2c4    spi1    spi2    spi3
+        Execute Command    logLevel 0 sysbus.${bus}
+    END
+    FOR    ${dev}    IN
+    ...    sysbus.i2c1.lsm6dso    sysbus.i2c1.imu_i2c1_6b    sysbus.i2c2.imu_i2c2_6a    sysbus.i2c2.imu_i2c2_6b
+    ...    sysbus.i2c3.imu_i2c3_6a    sysbus.i2c3.imu_i2c3_6b    sysbus.spi1.spi1_dev    sysbus.spi2.spi2_dev
+    ...    sysbus.spi3.spi3_dev    sysbus.i2c2.lps27hhw    sysbus.i2c2.ak09918    sysbus.i2c2.tsl2584
+    ...    sysbus.i2c2.i2c2_dev45    sysbus.i2c2.spl1601    sysbus.i2c4.max1726x    sysbus.i2c4.i2c4_dev28
+    ...    sysbus.i2c4.aw86225    sysbus.i2c4.i2c4_dev20    sysbus.i2c4.i2c4_dev21
+        Execute Command    logLevel 0 ${dev}
+    END
+    Execute Command    emulation RunFor "00:00:08"
+    Tap    165    152
+    Execute Command    emulation RunFor "00:00:01.5"
+    Tap    165    152
+    Execute Command    emulation RunFor "00:00:10"
+    FOR    ${dev}    IN
+    ...    sysbus.i2c1.lsm6dso    sysbus.i2c1.imu_i2c1_6b    sysbus.i2c2.imu_i2c2_6a    sysbus.i2c2.imu_i2c2_6b
+    ...    sysbus.i2c3.imu_i2c3_6a    sysbus.i2c3.imu_i2c3_6b    sysbus.spi1.spi1_dev    sysbus.spi2.spi2_dev
+    ...    sysbus.spi3.spi3_dev    sysbus.i2c2.tsl2584    sysbus.i2c2.i2c2_dev45    sysbus.i2c4.max1726x
+    ...    sysbus.i2c4.i2c4_dev28    sysbus.i2c4.aw86225    sysbus.i2c4.i2c4_dev20    sysbus.i2c4.i2c4_dev21
+        ${n}=    Execute Command    ${dev} TransactionCount
+        Log To Console    SURVEY ${dev} transactions=${n.strip()}
+    END
+    Execute Command    sysbus.sram DumpBinary @${STOCK_DIR}/survey_sram.bin

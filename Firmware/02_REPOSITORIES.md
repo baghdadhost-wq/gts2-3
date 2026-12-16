@@ -3,8 +3,6 @@
 ## مشروع الساعة
 
 - [baghdadhost-wq/Gts2-2](https://github.com/baghdadhost-wq/Gts2-2)
-- [baghdadhost-wq/Gts2](https://github.com/baghdadhost-wq/Gts2)
-- [baghdadhost-wq/Gts2 • emulator-gaps](https://github.com/baghdadhost-wq/Gts2/tree/emulator-gaps)
 
 ## المحاكاة والعتاد
 

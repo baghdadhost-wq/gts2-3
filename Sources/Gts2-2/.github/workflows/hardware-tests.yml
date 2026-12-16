@@ -149,6 +149,10 @@ jobs:
             cp build/stock/frames/*.png artifacts/stock/frames/ || true
           fi
 
+      - name: Peripheral survey summary
+        if: always()
+        run: python3 tools/survey_report.py build/stock || true
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -1,0 +1,32 @@
+// Extra listeners for tests/stock_firmware.robot (peripheral survey only).
+// Each answers the LSM6DSO WHO_AM_I (0x0F = 0x6C) so the IMU driver's probe
+// shows up in the traffic wherever it looks.
+imu_i2c1_6b: Sensors.Gts2I2CDevice @ i2c1 0x6B
+    chipName: "I2C1@0x6B"
+    idRegister: 0x0F
+    idValue: 0x6C
+
+imu_i2c2_6a: Sensors.Gts2I2CDevice @ i2c2 0x6A
+    chipName: "I2C2@0x6A"
+    idRegister: 0x0F
+    idValue: 0x6C
+
+imu_i2c2_6b: Sensors.Gts2I2CDevice @ i2c2 0x6B
+    chipName: "I2C2@0x6B"
+    idRegister: 0x0F
+    idValue: 0x6C
+
+imu_i2c3_6a: Sensors.Gts2I2CDevice @ i2c3 0x6A
+    chipName: "I2C3@0x6A"
+    idRegister: 0x0F
+    idValue: 0x6C
+
+imu_i2c3_6b: Sensors.Gts2I2CDevice @ i2c3 0x6B
+    chipName: "I2C3@0x6B"
+    idRegister: 0x0F
+    idValue: 0x6C
+
+spi2_dev: Sensors.Gts2SpiDevice @ spi2
+    chipName: "SPI2"
+    idRegister: 0x0F
+    idValue: 0x6C
